@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rental availability</title>
+<style>
+body { font: 18px system-ui; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #183044; }
+label { display: block; margin: 1rem 0; }
+input, select, button { font: inherit; padding: .5rem; }
+input, select { display: block; }
+button { margin: .5rem .5rem .5rem 0; cursor: pointer; }
+output { display: block; padding: 1rem 0; }
+</style>
+</head>
+<body>
+<h1>Rental availability</h1>
+<p>Rent by the day. Your return date is not charged or reserved.</p>
+<form id="rental">
+<label>Item<select id="item" required></select></label>
+<label>Pickup date<input id="pickup" type="date" required></label>
+<label>Return date<input id="return-date" type="date" required></label>
+<button type="submit" value="quote">Check availability &amp; price</button>
+<button type="submit" value="request">Submit request</button>
+</form>
+<output id="result" aria-live="polite"></output>
+<p>Requests remain pending and do not hold dates until an administrator approves them.</p>
+<script>
+const form = document.querySelector('#rental');
+const item = document.querySelector('#item');
+const result = document.querySelector('#result');
+form.addEventListener('input', () => { result.textContent = ''; });
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const requesting = event.submitter?.value === 'request';
+  const buttons = form.querySelectorAll('button');
+  buttons.forEach(button => { button.disabled = true; });
+  result.textContent = 'Checking server…';
+  try {
+    const response = await fetch(requesting ? '/api/requests' : '/api/quote', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item_id: Number(item.value), pickup: document.querySelector('#pickup').value,
+        return_date: document.querySelector('#return-date').value })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    result.textContent = (requesting ? 'Request #' + data.id + ' pending. ' : 'Available now. ')
+      + data.days + ' rental day(s): ' + data.currency + ' ' + data.total
+      + (requesting ? ' Dates are not reserved yet.' : ' Availability is rechecked at approval.');
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
+});
+fetch('/api/items').then(response => {
+  if (!response.ok) throw new Error('Unable to load items.');
+  return response.json();
+}).then(items => {
+  for (const entry of items) {
+    const option = document.createElement('option');
+    option.value = entry.id;
+    option.textContent = entry.name;
+    item.append(option);
+  }
+  if (!items.length) result.textContent = 'No items yet. An administrator must add an item.';
+}).catch(error => { result.textContent = error.message; });
+</script>
+</body>
+</html>
